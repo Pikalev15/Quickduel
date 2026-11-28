@@ -26,6 +26,8 @@ jobs:
           version: 3.4.0
       - name: Start disposable local Supabase
         run: supabase start
+      - name: Verify migrations-only release blockers
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/tests/database_release_blockers.sql
       - name: Apply staged migrations in dependency order
         shell: bash
         run: |
