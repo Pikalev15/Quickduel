@@ -59,6 +59,8 @@ jobs:
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/pending/frequency_match_budget.sql
       - name: Verify competitive integrity policies
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/tests/competitive_integrity_policy_check.sql
+      - name: Install pgTap for duration assertions
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap with schema public;'
       - name: Verify current game durations and service-only grants
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/tests/game_version_and_typing_verification.sql
       - name: Verify timeout and submission recovery semantics
