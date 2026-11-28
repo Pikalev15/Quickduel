@@ -800,7 +800,6 @@ test("ranked deadline submission retries after a transient failure", async ({ pa
   await page.keyboard.type("alpha ");
   await expect.poll(() => attempts, { timeout: 10_000 }).toBeGreaterThan(1);
 });
-});
 
 test("statistics use game-specific metrics and division thresholds", async ({ page }) => {
   await page.route("**/api/stats", (route) =>
