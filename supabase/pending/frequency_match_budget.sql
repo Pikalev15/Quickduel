@@ -1,5 +1,13 @@
 begin;
 
+-- Keep the original 60-second ceiling for every other game.
+alter table public.matches
+  drop constraint matches_answer_duration_ms_check,
+  add constraint matches_answer_duration_ms_check check (
+    answer_duration_ms between 1000 and 60000
+    or (game_type = 'frequency_recall_v2' and answer_duration_ms = 71000)
+  );
+
 -- Apply only after release cutover. Five default Frequency rounds need
 -- 5 × (4s reveal + 8.2s answer + 2s feedback) = 71s. The existing five-second
 -- grace remains transport/expiry slack.

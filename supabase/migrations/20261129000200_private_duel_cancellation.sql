@@ -15,7 +15,7 @@ begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
   select * into duel_row from public.private_duels
   where code = upper(requested_code) for update;
-  if not found or auth.uid() not in (duel_row.host_id, duel_row.guest_id) then
+  if not found or (auth.uid() is distinct from duel_row.host_id and auth.uid() is distinct from duel_row.guest_id) then
     raise exception 'Duel not found';
   end if;
   if duel_row.state = 'waiting' and auth.uid() = duel_row.host_id then
