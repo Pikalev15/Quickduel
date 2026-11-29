@@ -226,6 +226,26 @@ begin
     raise exception 'Expired submission was stored';
   end if;
 
+  -- Checking the function alone is insufficient: actual match rows must fit the constraint.
+  insert into public.matches (
+    id, challenge_seed, game_type, game_version, status, ranked,
+    reveal_duration_ms, answer_duration_ms, expires_at
+  ) values (
+    '00000000-0000-4000-8000-000000000405', 405, 'frequency_recall_v2', 2, 'waiting', true,
+    public.game_reveal_duration('frequency_recall_v2'), public.game_answer_duration('frequency_recall_v2'), now() + interval '2 minutes'
+  );
+  begin
+    insert into public.matches (
+      id, challenge_seed, game_type, game_version, status, ranked,
+      reveal_duration_ms, answer_duration_ms, expires_at
+    ) values (
+      '00000000-0000-4000-8000-000000000406', 406, 'memory_grid', 1, 'waiting', true,
+      2500, 71000, now() + interval '2 minutes'
+    );
+    raise exception 'Non-Frequency match exceeded 60 second limit';
+  exception when check_violation then
+    null;
+  end;
   if public.game_answer_duration('frequency_recall_v2') <> 71000 then
     raise exception 'Frequency Recall match budget does not fit five complete rounds';
   end if;
