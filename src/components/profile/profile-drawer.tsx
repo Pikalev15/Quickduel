@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { PlayerAvatar } from "@/components/ui/player-avatar";
 import { AvatarEditor } from "./avatar-editor";
 import { ProfilePreferences } from "@/components/home/settings-popover";
@@ -32,6 +32,7 @@ export function ProfileDrawer({
   onSignedOut: () => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const drawer = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -272,7 +273,7 @@ export function ProfileDrawer({
         <nav className="profile-links qd-profile-shortcuts" aria-label="Profile shortcuts">
           <Link href="/profile/stats" onClick={onClose}>Personal statistics</Link>
           <Link href="/history" onClick={onClose}>Match history</Link>
-          <button type="button" onClick={()=>{onClose();window.dispatchEvent(new Event("quickduel:open-command"));}}>Quick actions <kbd>Ctrl/⌘ K</kbd></button>
+          {!/^\/(play|daily|duel|onboarding|match)(\/|$)/.test(pathname) && <button type="button" onClick={()=>{onClose();window.dispatchEvent(new Event("quickduel:open-command"));}}>Quick actions <kbd>Ctrl/⌘ K</kbd></button>}
           <Link href="/profile/settings" onClick={onClose}>Account and cosmetics</Link>
         </nav>
         <details className="qd-profile-disclosure">

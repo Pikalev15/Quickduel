@@ -22,6 +22,7 @@ export function CommandPalette(){
     }
     function keyboard(event:KeyboardEvent){
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"&&!event.repeat){
+        if(document.querySelector(".profile-overlay"))return;
         event.preventDefault();open();
       }
     }

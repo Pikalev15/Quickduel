@@ -1377,6 +1377,7 @@ test("ranked countdown shows 3, 2 and 1 before an authoritative reveal", async (
 test("desktop header keeps identical control and navigation geometry on every primary page", async ({page}) => {
   await page.setViewportSize({width:1251,height:800});
   await mockAuthenticatedProfile(page);
+  await page.route("**/api/notifications",route=>route.fulfill({json:{ok:true,data:{userId:profile.id,requests:[]}}}));
   await page.goto("/");
   const header=page.locator(".product-header");
   const primary=header.getByRole("navigation",{name:"Primary"});
@@ -1389,10 +1390,12 @@ test("desktop header keeps identical control and navigation geometry on every pr
     return boxes.map(box=>{if(!box)throw new Error("Header control is absent");return [box.x,box.width];});
   }
   const baseline=await geometry();
+  await header.evaluate(element=>element.setAttribute("data-qd-persistence-test","mounted"));
   for(const [name,path] of [["Friends","/friends"],["History","/history"],["Leaderboard","/leaderboard"]]){
     await primary.getByRole("link",{name,exact:true}).click();
     await expect(page).toHaveURL(new RegExp(path+"$"));
     await expect(primary.getByRole("link",{name,exact:true})).toHaveAttribute("aria-current","page");
+    await expect(header).toHaveAttribute("data-qd-persistence-test","mounted");
     const next=await geometry();
     for(let i=0;i<next.length;i++){
       expect(Math.abs(next[i][0]-baseline[i][0])).toBeLessThanOrEqual(1);
@@ -1414,4 +1417,40 @@ test("desktop header keeps identical control and navigation geometry on every pr
   }
   await header.getByRole("link",{name:"QuickDuel home",exact:true}).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+
+test("compact cosmetic groups do not stretch single-item cards", async ({page})=>{
+  await page.setViewportSize({width:1251,height:800});
+  await page.route("**/api/cosmetics",route=>route.fulfill({json:{ok:true,data:[
+    {id:"division-classic",type:"division_badge_style",name:"Classic divisions",configuration:{},owned:true,equipped:true},
+    ...["volt","cyan","coral"].map(name=>({id:"accent-"+name,type:"profile_accent",name,configuration:{},owned:true,equipped:false}))
+  ]}}));
+  await page.goto("/profile/settings");
+  const classic=page.getByRole("button",{name:/Classic divisions/});
+  await expect(classic).toBeVisible();
+  expect((await classic.boundingBox())!.height).toBeLessThanOrEqual(75);
+  const groups=page.locator(".cosmetic-groups fieldset");
+  expect((await groups.nth(0).boundingBox())!.height).toBeLessThan((await groups.nth(1).boundingBox())!.height);
+});
+
+test("quick actions keyboard navigation and opt-in interaction feedback",async({page})=>{
+  await page.goto("/");
+  await page.keyboard.press("Control+k");
+  const dialog=page.getByRole("dialog",{name:"Quick actions"});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox",{name:"Search actions"}).fill("history");
+  await expect(dialog.getByRole("button",{name:"Match history"})).toBeVisible();
+  await dialog.getByRole("textbox",{name:"Search actions"}).press("Enter");
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(dialog).toBeHidden();
+  await openPrimaryMenu(page);
+  await page.getByRole("button",{name:"Player profile",exact:true}).click();
+  const drawer=page.getByRole("dialog",{name:"Customize profile"});
+  await drawer.getByText("Settings",{exact:true}).click();
+  const feedback=drawer.getByRole("button",{name:/Interaction feedback/});
+  await expect(feedback).toHaveAttribute("aria-pressed","false");
+  await feedback.click();
+  await expect(feedback).toHaveAttribute("aria-pressed","true");
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem("quickduel:interaction-feedback"))).toBe("true");
 });

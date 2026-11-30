@@ -17,9 +17,11 @@ export function ProfileControl() {
     let active=true;
     let unsubscribe:(()=>void)|undefined;
     let generation=0;
+    let currentUser:User|null=null;
     async function refresh(sessionUser:User|null){
       const ticket=++generation;
       if(!active)return;
+      currentUser=sessionUser;
       setUser(sessionUser);
       setProfile(previous => previous?.id === sessionUser?.id ? previous : null);
       if(!sessionUser)return;
@@ -29,6 +31,8 @@ export function ProfileControl() {
         if(active&&ticket===generation&&response.ok)setProfile(body.data);
       }catch{/* Profile remains unavailable. */}
     }
+    const refreshProfile=()=>void refresh(currentUser);
+    window.addEventListener("quickduel:refresh-profile",refreshProfile);
     void loadSupabaseBrowserClient().then(async client=>{
       if(!active||!client)return;
       const result=await client.auth.getSession();
@@ -39,7 +43,7 @@ export function ProfileControl() {
       });
       unsubscribe=()=>data.subscription.unsubscribe();
     }).catch(()=>{});
-    return()=>{active=false;unsubscribe?.();};
+    return()=>{active=false;unsubscribe?.();window.removeEventListener("quickduel:refresh-profile",refreshProfile);};
   },[]);
   useEffect(()=>{
     const refresh=()=>{setOpenPath(pathname);};
