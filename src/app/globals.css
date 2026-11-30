@@ -5852,9 +5852,13 @@ main.min-h-screen { min-height: 100dvh; }
 
 
 /* Stable shared page shell and compact settings groups. */
-html { scrollbar-gutter: stable; }
+@media (min-width: 851px) { html { scrollbar-gutter: stable; } }
 body:has(> .product-header) > .route-transition > main.min-h-screen { min-height: calc(100dvh - 64px); }
 body > .product-header { z-index: 70; flex-shrink: 0; }
+.profile-drawer > * { flex-shrink: 0; min-width: 0; }
+.profile-drawer .qd-profile-shortcuts { grid-auto-rows: minmax(44px, auto); }
+.profile-drawer .qd-profile-disclosure:not([open]) > .qd-profile-disclosure-body { display: none; }
+.profile-drawer .qd-profile-shortcuts a, .profile-drawer .qd-profile-shortcuts button { min-width: 0; overflow-wrap: anywhere; }
 .feature-shell, .qd-practice-setup, .qd-daily-screen, .onboarding-shell, .duel-lobby, .legal-shell, .share-result { padding-block: clamp(2.25rem, 5vw, 4.5rem); }
 .cosmetic-groups { align-items: start; grid-auto-rows: max-content; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
 .cosmetic-groups fieldset { min-width: 0; align-content: start; align-self: start; border-radius: var(--qd-radius); padding: var(--qd-card-padding); }
