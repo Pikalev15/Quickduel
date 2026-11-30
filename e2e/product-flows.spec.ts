@@ -1369,3 +1369,35 @@ test("ranked countdown shows 3, 2 and 1 before an authoritative reveal", async (
   await expect(digit).toHaveText("1");
   await expect(page.locator(".memory-board button.is-active")).toHaveCount(6);
 });
+
+
+test("desktop header keeps identical control and navigation geometry on every primary page", async ({page}) => {
+  await page.setViewportSize({width:1251,height:800});
+  await mockAuthenticatedProfile(page);
+  await page.goto("/");
+  const header=page.locator(".product-header");
+  const primary=header.getByRole("navigation",{name:"Primary"});
+  const elements=[...["Friends","History","Leaderboard","Profile"].map(name=>primary.getByRole("link",{name,exact:true})),header.getByRole("button",{name:"Settings",exact:true}),header.getByRole("button",{name:"Player profile",exact:true}),header.getByRole("button",{name:"Notifications",exact:true})];
+  async function geometry() {
+    await expect(header).toBeVisible();
+    // Wait for the non-game page entrance transform to finish before measuring.
+    await header.evaluate(async element=>{await Promise.all(element.getAnimations({subtree:true}).filter(animation=>animation.effect?.getTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{})));});
+    const boxes=await Promise.all(elements.map(async element=>{await expect(element).toBeVisible();return element.boundingBox();}));
+    return boxes.map(box=>{if(!box)throw new Error("Header control is absent");return [box.x,box.width];});
+  }
+  const baseline=await geometry();
+  for(const [name,path] of [["Friends","/friends"],["History","/history"],["Leaderboard","/leaderboard"],["Profile","/profile/stats"]]){
+    await primary.getByRole("link",{name,exact:true}).click();
+    await expect(page).toHaveURL(new RegExp(path+"$"));
+    await expect(primary.getByRole("link",{name,exact:true})).toHaveAttribute("aria-current","page");
+    const next=await geometry();
+    for(let i=0;i<next.length;i++){
+      expect(Math.abs(next[i][0]-baseline[i][0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(next[i][1]-baseline[i][1])).toBeLessThanOrEqual(1);
+    }
+  }
+  await header.getByRole("button",{name:"Settings",exact:true}).click();
+  await expect(header.getByRole("region",{name:"Settings",exact:true})).toBeVisible();
+  await header.getByRole("link",{name:"QuickDuel home",exact:true}).click();
+  await expect(page).toHaveURL(/\/$/);
+});

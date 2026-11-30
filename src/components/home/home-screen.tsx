@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { User } from "@supabase/supabase-js";
 import { loadSupabaseBrowserClient } from "@/lib/supabase/lazy-client";
 import { ArrowIcon, PlayIcon, SignalIcon, TrophyIcon } from "@/components/ui/icons";
 import { Header } from "@/components/ui/header";
@@ -11,12 +10,8 @@ import { LogoMark } from "@/components/ui/logo-mark";
 import { Button } from "@/components/ui/button";
 import type { PublicProfile } from "@/types/database";
 import { PlayerAvatar } from "@/components/ui/player-avatar";
-import { ProfileDrawer } from "@/components/profile/profile-drawer";
 import { GameLibrary } from "./game-library";
-import {
-  SettingsPopover,
-  type HomePreferences,
-} from "./settings-popover";
+import { useHomePreferences } from "./use-home-preferences";
 import { track } from "@/lib/analytics";
 import { DIVISIONS, getDivision } from "@/lib/divisions";
 import { getPlacement, PLACEMENT_MATCHES } from "@/lib/placements";
@@ -30,22 +25,12 @@ type Leader = {
   public_code?: string;
 };
 
-const defaultPreferences: HomePreferences = {
-  showGameLibrary: false,
-  showLeaderboardPreview: false,
-  showHowItWorks: true,
-};
-
 export function HomeScreen() {
   const router = useRouter();
   const [leaders, setLeaders] = useState<Leader[]>([]);
   const [online, setOnline] = useState<number | null>(null);
   const [profile, setProfile] = useState<PublicProfile | null>(null);
-  const [user, setUser] = useState<User | null>(null);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [preferences, setPreferences] = useState(defaultPreferences);
-  const [preferencesReady, setPreferencesReady] = useState(false);
+  const [preferences, updatePreferences, preferencesReady] = useHomePreferences();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -87,25 +72,14 @@ export function HomeScreen() {
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | undefined;
-    const loadPreferences = window.setTimeout(() => {
-      try {
-        const stored = window.localStorage.getItem("quickduel:home-preferences");
-        if (stored && active) {
-          setPreferences({ ...defaultPreferences, ...JSON.parse(stored) });
-        }
-      } catch {
-        // Invalid local settings fall back to calm defaults.
-      } finally {
-        if (active) setPreferencesReady(true);
-      }
-    }, 0);
+    const profileUpdated = (event: Event) => setProfile((event as CustomEvent<PublicProfile>).detail);
+    window.addEventListener("quickduel:profile-updated", profileUpdated);
 
     async function load() {
       const supabase = await loadSupabaseBrowserClient();
       if (!active || !supabase) return;
       const authListener = supabase.auth.onAuthStateChange((_event, session) => {
         if (!active) return;
-        setUser(session?.user ?? null);
         if (!session) setProfile(null);
       });
       unsubscribe = () => authListener.data.subscription.unsubscribe();
@@ -121,7 +95,6 @@ export function HomeScreen() {
       const {
         data: { session },
       } = sessionResult;
-      if (active) setUser(session?.user ?? null);
       if (!session) return;
       const response = await fetch("/api/profile", { cache: "no-store" });
       if (response.ok && active) {
@@ -133,24 +106,10 @@ export function HomeScreen() {
     track("landing_viewed");
     return () => {
       active = false;
-      window.clearTimeout(loadPreferences);
+      window.removeEventListener("quickduel:profile-updated", profileUpdated);
       unsubscribe?.();
     };
   }, []);
-
-  const updatePreferences = useCallback((next: HomePreferences) => {
-    setPreferences(next);
-    window.localStorage.setItem("quickduel:home-preferences", JSON.stringify(next));
-  }, []);
-
-  const openProfile = useCallback(() => {
-    setSettingsOpen(false);
-    setProfileOpen(true);
-  }, []);
-
-  const resetPreferences = useCallback(() => {
-    updatePreferences(defaultPreferences);
-  }, [updatePreferences]);
 
   const chooseGame = useCallback(() => {
     shouldFocusLibrary.current = true;
@@ -214,23 +173,7 @@ export function HomeScreen() {
 
   return (
     <main className="calm-home min-h-screen">
-      <Header
-        profileSlot={
-          <div className="header-controls">
-            <SettingsPopover
-              open={settingsOpen}
-              preferences={preferences}
-              onOpenChange={setSettingsOpen}
-              onChange={updatePreferences}
-              onReset={resetPreferences}
-            />
-            <button type="button" className="profile-chip" aria-label="Player profile" onClick={openProfile}>
-              <PlayerAvatar name={profile?.display_name ?? "QD"} code={profile?.public_code} accent={profile?.accent_colour} frame={profile?.equipped_cosmetics?.profile_frame} />
-              <b>{profile?.display_name ?? "Profile"}</b>
-            </button>
-          </div>
-        }
-      />
+      <Header />
 
       <section className="page-shell calm-hero">
         <div className="calm-hero-copy">
@@ -388,23 +331,12 @@ export function HomeScreen() {
           <Link href="/friends">Friends</Link>
           <Link href="/history">History</Link>
           <Link href="/leaderboard">Leaderboard</Link>
-          <button type="button" onClick={openProfile}>Profile</button>
+          <Link href="/profile/settings">Profile</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
         </nav>
       </footer>
 
-      {profileOpen && (
-        <ProfileDrawer
-          key={`${profile?.id??user?.id??"guest"}:${profile?"profile":"initial"}`}
-          open
-          profile={profile}
-          user={user}
-          onClose={() => setProfileOpen(false)}
-          onUpdated={setProfile}
-          onSignedOut={() => { setProfile(null); setUser(null); setProfileOpen(false); router.refresh(); }}
-        />
-      )}
     </main>
   );
 }

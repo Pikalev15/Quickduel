@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Wordmark } from "./wordmark";
 import { RequestBell } from "@/components/notifications/request-bell";
 import { ProfileControl } from "@/components/profile/profile-control";
+import { SettingsPopover } from "@/components/home/settings-popover";
+import { useHomePreferences, DEFAULT_HOME_PREFERENCES } from "@/components/home/use-home-preferences";
 
 const links = [
   ["friends", "/friends", "Friends"],
@@ -14,14 +16,15 @@ const links = [
   ["profile", "/profile/stats", "Profile"],
 ] as const;
 
-export function ProductHeader({ current, trailing, profileSlot }: {
+export function ProductHeader({ current, trailing }: {
   current?: "home" | "play" | "friends" | "history" | "leaderboard" | "profile";
   trailing?: ReactNode;
-  profileSlot?: ReactNode;
 }) {
   const pathname = usePathname();
   const panelId = useId();
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const [settingsPath, setSettingsPath] = useState<string | null>(null);
+  const [preferences, setPreferences] = useHomePreferences();
   const open = openPath === pathname;
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -71,7 +74,11 @@ export function ProductHeader({ current, trailing, profileSlot }: {
             ))}
           </nav>
           <div className="product-header-trailing qd-header-requests">
-            {trailing}{profileSlot ?? <><Link className="qd-inner-settings" href="/profile/settings" onClick={() => setOpenPath(null)}>Settings</Link><ProfileControl /></>}
+            {trailing}
+            <SettingsPopover open={settingsPath === pathname} preferences={preferences}
+              onOpenChange={value => setSettingsPath(value ? pathname : null)}
+              onChange={setPreferences} onReset={() => setPreferences(DEFAULT_HOME_PREFERENCES)} />
+            <ProfileControl onOpen={() => setSettingsPath(null)} />
             <RequestBell onViewNotification={() => setOpenPath(pathname)} />
           </div>
         </div>
