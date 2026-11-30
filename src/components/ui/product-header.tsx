@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Wordmark } from "./wordmark";
 import { RequestBell } from "@/components/notifications/request-bell";
 import { ProfileControl } from "@/components/profile/profile-control";
@@ -13,10 +13,19 @@ const links = [
   ["leaderboard", "/leaderboard", "Leaderboard"],
 ] as const;
 
-export function ProductHeader({ current, trailing }: {
+export const PersistentHeaderContext = createContext(false);
+
+type HeaderProps = {
   current?: "home" | "play" | "friends" | "history" | "leaderboard" | "profile";
   trailing?: ReactNode;
-}) {
+};
+
+export function ProductHeader(props: HeaderProps) {
+  const persistent = useContext(PersistentHeaderContext);
+  return persistent ? null : <ProductHeaderContent {...props} />;
+}
+
+export function ProductHeaderContent({ current, trailing }: HeaderProps) {
   const pathname = usePathname();
   const panelId = useId();
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -48,7 +57,7 @@ export function ProductHeader({ current, trailing }: {
     };
   }, [open]);
 
-  const active = current ?? (pathname === "/" ? "home" : pathname.startsWith("/profile/") ? "profile" : pathname.startsWith("/history") ? "history" : undefined);
+  const active = current ?? (pathname === "/" ? "home" : pathname.startsWith("/profile/") ? "profile" : pathname.startsWith("/history") ? "history" : pathname.startsWith("/friends") ? "friends" : pathname === "/leaderboard" || pathname.startsWith("/seasons") ? "leaderboard" : undefined);
   return (
     <header ref={header} className="product-header" data-menu-open={open}>
       <div className="page-shell product-header-inner">

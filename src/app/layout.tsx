@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { SiteShell } from "@/components/ui/site-shell";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { VercelTelemetry } from "@/components/analytics/vercel-telemetry";
 import "./globals.css";
@@ -67,7 +68,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider><SiteShell>{children}</SiteShell></ThemeProvider>
         <VercelTelemetry />
       </body>
     </html>

@@ -272,6 +272,7 @@ export function ProfileDrawer({
         <nav className="profile-links qd-profile-shortcuts" aria-label="Profile shortcuts">
           <Link href="/profile/stats" onClick={onClose}>Personal statistics</Link>
           <Link href="/history" onClick={onClose}>Match history</Link>
+          <button type="button" onClick={()=>{onClose();window.dispatchEvent(new Event("quickduel:open-command"));}}>Quick actions <kbd>Ctrl/⌘ K</kbd></button>
           <Link href="/profile/settings" onClick={onClose}>Account and cosmetics</Link>
         </nav>
         <details className="qd-profile-disclosure">

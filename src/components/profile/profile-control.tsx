@@ -1,4 +1,5 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { PublicProfile } from "@/types/database";
@@ -7,7 +8,9 @@ import { PlayerAvatar } from "@/components/ui/player-avatar";
 import { ProfileDrawer } from "./profile-drawer";
 
 export function ProfileControl() {
-  const [open,setOpen]=useState(false);
+  const pathname=usePathname();
+  const [openPath,setOpenPath]=useState<string|null>(null);
+  const open=openPath===pathname;
   const [user,setUser]=useState<User|null>(null);
   const [profile,setProfile]=useState<PublicProfile|null>(null);
   useEffect(()=>{
@@ -38,8 +41,13 @@ export function ProfileControl() {
     }).catch(()=>{});
     return()=>{active=false;unsubscribe?.();};
   },[]);
+  useEffect(()=>{
+    const refresh=()=>{setOpenPath(pathname);};
+    window.addEventListener("quickduel:open-profile",refresh);
+    return()=>window.removeEventListener("quickduel:open-profile",refresh);
+  },[pathname]);
   return <>
-    <button type="button" className="profile-chip qd-profile-control" aria-label="Player profile" aria-haspopup="dialog" aria-expanded={open} title={profile?.display_name ?? "Player profile"} onClick={()=>setOpen(true)}><PlayerAvatar name={profile?.display_name ?? "QD"} code={profile?.public_code} accent={profile?.accent_colour} frame={profile?.equipped_cosmetics?.profile_frame} /><b>{profile?.display_name ?? "Profile"}</b></button>
-    {open&&<ProfileDrawer key={`${profile?.id??user?.id??"guest"}:${profile?"profile":"initial"}`} open profile={profile} user={user} onClose={()=>setOpen(false)} onUpdated={next=>{setProfile(next);window.dispatchEvent(new CustomEvent("quickduel:profile-updated",{detail:next}));}} onSignedOut={()=>{setUser(null);setProfile(null);setOpen(false);}}/>}
+    <button type="button" className="profile-chip qd-profile-control" aria-label="Player profile" aria-haspopup="dialog" aria-expanded={open} title={profile?.display_name ?? "Player profile"} onClick={()=>setOpenPath(pathname)}><PlayerAvatar name={profile?.display_name ?? "QD"} code={profile?.public_code} accent={profile?.accent_colour} frame={profile?.equipped_cosmetics?.profile_frame} /><b>{profile?.display_name ?? "Profile"}</b></button>
+    {open&&<ProfileDrawer key={`${profile?.id??user?.id??"guest"}:${profile?"profile":"initial"}`} open profile={profile} user={user} onClose={()=>setOpenPath(null)} onUpdated={next=>{setProfile(next);window.dispatchEvent(new CustomEvent("quickduel:profile-updated",{detail:next}));}} onSignedOut={()=>{setUser(null);setProfile(null);setOpenPath(null);}}/>}
   </>;
 }

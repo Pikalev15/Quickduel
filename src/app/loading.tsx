@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { ProductHeader } from "@/components/ui/product-header";
+import { useContext } from "react";
+import { PersistentHeaderContext, ProductHeader } from "@/components/ui/product-header";
 
 type ProductDestination = {
   current: "play" | "friends" | "history" | "leaderboard" | "profile";
@@ -30,6 +31,7 @@ function productDestination(pathname: string): ProductDestination | null {
 
 export default function Loading() {
   const destination = productDestination(usePathname());
+  const persistent = useContext(PersistentHeaderContext);
 
   if (destination) {
     return (
@@ -53,10 +55,10 @@ export default function Loading() {
 
   return (
     <main className="route-loading" aria-label="Loading QuickDuel" aria-busy="true">
-      <div className="page-shell route-loading-head">
+      {!persistent && <div className="page-shell route-loading-head">
         <span className="loading-mark" />
         <span className="loading-line loading-line-short" />
-      </div>
+      </div>}
       <div className="page-shell route-loading-body">
         <span className="loading-line loading-line-kicker" />
         <span className="loading-line loading-line-title" />

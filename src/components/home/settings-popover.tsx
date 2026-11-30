@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AccentPicker } from "@/components/theme/accent-picker";
 import { useTheme, type ThemePreference } from "@/components/theme/theme-provider";
+import { feedbackEnabled, setFeedbackEnabled, subscribeFeedback } from "@/lib/interaction-feedback";
 import { useHomePreferences, DEFAULT_HOME_PREFERENCES } from "./use-home-preferences";
 
 export type HomePreferences = {
@@ -15,12 +16,14 @@ export function ProfilePreferences() {
   const [preferences, onChange] = useHomePreferences();
   const { preference, resolvedTheme, setPreference, setAccent } = useTheme();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const enabled = useSyncExternalStore(subscribeFeedback, feedbackEnabled, () => false);
 
   const toggle = (key: keyof HomePreferences) => onChange({ ...preferences, [key]: !preferences[key] });
   function resetInterface() {
     onChange(DEFAULT_HOME_PREFERENCES);
     setPreference("light");
     setAccent("blue");
+    setFeedbackEnabled(false);
     setFeedback("Interface settings reset.");
   }
 
@@ -73,6 +76,7 @@ export function ProfilePreferences() {
             </div>
           </div>
           <AccentPicker />
+          <PreferenceToggle label="Interaction feedback" help="Optional soft sound and vibration for successful social actions. Never during games." checked={enabled} onChange={()=>setFeedbackEnabled(!enabled)} />
           <button type="button" className="settings-reset" onClick={resetInterface}>
             Reset interface
           </button>

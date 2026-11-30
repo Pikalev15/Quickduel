@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { gameCatalog } from "@/games/catalog";
 import { track } from "@/lib/analytics";
 import type { MatchHistoryItem } from "@/types/database";
+import { ContentSkeleton } from "@/components/ui/content-skeleton";
 import { ProductHeader } from "@/components/ui/product-header";
 
 type HistoryPage = {
@@ -86,7 +87,7 @@ export function HistoryScreen() {
         </div>
 
         {loading ? (
-          <p className="empty-state">Loading recent matches…</p>
+          <ContentSkeleton label="Loading recent matches" rows={4} />
         ) : error ? (
           <div className="empty-state"><p className="inline-error">{error}</p><button type="button" onClick={() => void load()}>Try again</button></div>
         ) : items.length === 0 ? (

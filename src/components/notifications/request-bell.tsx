@@ -19,7 +19,8 @@ export function RequestBell({ onViewNotification }: { onViewNotification?: () =>
   const router = useRouter();
   const pathname = usePathname();
   const [items, setItems] = useState<PlayerRequest[]>([]);
-  const [open, setOpen] = useState(false);
+  const [openPath, setOpenPath] = useState<string|null>(null);
+  const open = openPath === pathname;
   const [toast, setToast] = useState<PlayerRequest | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +46,7 @@ export function RequestBell({ onViewNotification }: { onViewNotification?: () =>
         setAuthenticated(false);
         setItems([]);
         setToast(null);
-        setOpen(false);
+        setOpenPath(null);
         nextPoll.current = Date.now() + 30_000;
         return;
       }
@@ -95,7 +96,7 @@ export function RequestBell({ onViewNotification }: { onViewNotification?: () =>
           setItems([]);
           setAuthenticated(false);
           setToast(null);
-          setOpen(false);
+          setOpenPath(null);
           window.setTimeout(refresh, 0);
         }
       });
@@ -125,10 +126,10 @@ export function RequestBell({ onViewNotification }: { onViewNotification?: () =>
   useEffect(() => {
     if (!open) return;
     function outside(event: PointerEvent) {
-      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
+      if (!wrapper.current?.contains(event.target as Node)) setOpenPath(null);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+      if (event.key === "Escape") { setOpenPath(null); trigger.current?.focus(); }
     }
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
@@ -168,8 +169,8 @@ export function RequestBell({ onViewNotification }: { onViewNotification?: () =>
       if (!mounted.current || userId.current !== currentUser) return;
       setItems(previous => previous.filter(value => keyOf(value) !== id));
       setToast(previous => previous && keyOf(previous) === id ? null : previous);
-      if (accept && result.data?.match_id) { setOpen(false); router.push(`/match/${result.data.match_id}`); }
-      else if (accept && item.kind === "duel" && result.data?.duel_code) { setOpen(false); router.push(`/duel/${result.data.duel_code}`); }
+      if (accept && result.data?.match_id) { setOpenPath(null); router.push(`/match/${result.data.match_id}`); }
+      else if (accept && item.kind === "duel" && result.data?.duel_code) { setOpenPath(null); router.push(`/duel/${result.data.duel_code}`); }
     } catch (caught) {
       if (mounted.current && userId.current === currentUser) setError(caught instanceof Error ? caught.message : "Could not respond.");
     } finally {
@@ -186,13 +187,13 @@ export function RequestBell({ onViewNotification }: { onViewNotification?: () =>
   const count = items.length;
   return (
     <div ref={wrapper} className="qd-request-anchor">
-      <button ref={trigger} type="button" className="qd-request-bell" aria-label={count ? `Notifications, ${count} pending requests` : "Notifications"} aria-expanded={open} aria-controls="qd-request-panel" onClick={() => { setOpen(!open); setToast(null); nextPoll.current = 0; void reload(); }}>
+      <button ref={trigger} type="button" className="qd-request-bell" aria-label={count ? `Notifications, ${count} pending requests` : "Notifications"} aria-expanded={open} aria-controls="qd-request-panel" onClick={() => { setOpenPath(open ? null : pathname); setToast(null); nextPoll.current = 0; void reload(); }}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
         <span className="qd-request-label">Notifications</span>
         {count > 0 && <span className="qd-request-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
       </button>
       {open && <section id="qd-request-panel" className="qd-request-panel" aria-label="Notifications">
-        <div className="qd-request-heading"><h2>Requests</h2><button type="button" aria-label="Close notifications" onClick={() => { setOpen(false); trigger.current?.focus(); }}>×</button></div>
+        <div className="qd-request-heading"><h2>Requests</h2><button type="button" aria-label="Close notifications" onClick={() => { setOpenPath(null); trigger.current?.focus(); }}>×</button></div>
         {error && <p className="qd-request-error" role="alert">{error}</p>}
         {!count ? <p className="qd-request-empty">No pending requests.</p> : <div className="qd-request-list">
           {items.map(item => <article className="qd-request-item" key={keyOf(item)}>
@@ -208,7 +209,7 @@ export function RequestBell({ onViewNotification }: { onViewNotification?: () =>
       </section>}
       {!open && toast && createPortal(<aside className="qd-request-toast" role="status">
         <div><b>{requestTitle(toast.kind)}</b><p>{toast.sender}: {toast.detail}</p></div>
-        <button type="button" onClick={() => { onViewNotification?.(); setOpen(true); setToast(null); }}>View</button>
+        <button type="button" onClick={() => { onViewNotification?.(); setOpenPath(pathname); setToast(null); }}>View</button>
         <button type="button" aria-label="Dismiss notification banner" onClick={() => setToast(null)}>×</button>
       </aside>, document.body)}
     </div>

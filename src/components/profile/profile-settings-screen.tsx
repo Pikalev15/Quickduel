@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ContentSkeleton } from "@/components/ui/content-skeleton";
+import { interactionFeedback } from "@/lib/interaction-feedback";
 import { ProductHeader } from "@/components/ui/product-header";
 import { AccentPicker } from "@/components/theme/accent-picker";
 import { ANALYTICS_PREFERENCE_KEY, analyticsEnabled } from "@/lib/analytics";
@@ -18,15 +20,21 @@ type Cosmetic = {
 export function ProfileSettingsScreen() {
   const router = useRouter();
   const [cosmetics, setCosmetics] = useState<Cosmetic[]>([]);
+  const [loadingCosmetics, setLoadingCosmetics] = useState(true);
+  const [equipping, setEquipping] = useState<string|null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [analytics, setAnalytics] = useState(true);
 
   async function loadCosmetics() {
-    const response = await fetch("/api/cosmetics", { cache: "no-store" });
-    const body = await response.json();
-    if (response.ok) setCosmetics(body.data ?? []);
+    try {
+      const response = await fetch("/api/cosmetics", { cache: "no-store" });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Could not load cosmetics.");
+      setCosmetics(body.data ?? []);
+    } catch(error) { setMessage(error instanceof Error ? error.message : "Could not load cosmetics."); }
+    finally { setLoadingCosmetics(false); }
   }
 
   useEffect(() => {
@@ -38,6 +46,9 @@ export function ProfileSettingsScreen() {
   }, []);
 
   async function equip(cosmeticId: string) {
+    if(equipping) return;
+    setEquipping(cosmeticId);
+    try {
     const response = await fetch("/api/cosmetics", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -50,6 +61,10 @@ export function ProfileSettingsScreen() {
     }
     setCosmetics(body.data ?? []);
     setMessage("Cosmetic equipped.");
+    interactionFeedback();
+    window.dispatchEvent(new Event("quickduel:refresh-profile"));
+    } catch(error) { setMessage(error instanceof Error ? error.message : "Could not equip cosmetic."); }
+    finally { setEquipping(null); }
   }
 
   async function resetOnboarding() {
@@ -108,18 +123,18 @@ export function ProfileSettingsScreen() {
         <section className="settings-section">
           <div className="feature-section-heading"><div><h2>Earned cosmetics</h2><p>Earn frames through valid ranked public matches: Precision for five matches at 85% accuracy under the same game and timing rules; Versatility for 80% accuracy in five different games; Champion for 25 wins. No shop or payment flow.</p></div></div>
           <button className="calm-secondary" type="button" onClick={async()=>{try{const response=await fetch("/api/cosmetics/achievements",{method:"POST"});const body=await response.json();if(!response.ok)throw new Error(body.error?.message??"Rewards unavailable.");setCosmetics(body.data);setMessage("Achievement eligibility checked.");}catch(error){setMessage(error instanceof Error?error.message:"Rewards unavailable.");}}}>Claim earned rewards</button>
-          <div className="cosmetic-groups">
+          {loadingCosmetics ? <ContentSkeleton label="Loading cosmetics" rows={3} /> : <div className="cosmetic-groups">
             {Object.entries(grouped).map(([type, items]) => (
               <fieldset key={type}>
-                <legend>{type.replaceAll("_", " ")}</legend>
+                <legend>{type.replaceAll("_", " ").replace(/^./,char=>char.toUpperCase())}</legend>
                 {(items ?? []).map((cosmetic) => (
-                  <button key={cosmetic.id} type="button" disabled={!cosmetic.owned} aria-pressed={cosmetic.equipped} onClick={() => void equip(cosmetic.id)}>
-                    <span>{cosmetic.name}</span><small>{cosmetic.equipped ? "Equipped" : cosmetic.owned ? "Owned" : "Locked"}</small>
+                  <button key={cosmetic.id} type="button" disabled={!cosmetic.owned || equipping !== null} aria-pressed={cosmetic.equipped} onClick={() => void equip(cosmetic.id)}>
+                    <span className="qd-cosmetic-name"><span aria-hidden="true" className={`qd-cosmetic-preview qd-cosmetic-${cosmetic.type}`} data-cosmetic={cosmetic.id}>{cosmetic.type === "profile_frame" ? "Q" : cosmetic.type === "division_badge_style" ? "◆" : cosmetic.type === "result_card_theme" ? "▤" : ""}</span>{cosmetic.name}</span><small>{equipping===cosmetic.id ? "Equipping…" : cosmetic.equipped ? "Equipped" : cosmetic.owned ? "Owned" : "Locked"}</small>
                   </button>
                 ))}
               </fieldset>
             ))}
-          </div>
+          </div>}
         </section>
 
         <section className="settings-section">
