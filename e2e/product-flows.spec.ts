@@ -1250,10 +1250,13 @@ test("shared navigation and site accents remain consistent across pages", async 
   await page.goto("/");
   await openPrimaryMenu(page);
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await expect(nav.getByRole("link")).toHaveText(["Friends","History","Leaderboard","Profile"]);
+  await expect(nav.getByRole("link")).toHaveText(["Friends","History","Leaderboard"]);
   await expect(page.getByRole("link",{name:"QuickDuel home",exact:true})).toHaveAttribute("aria-current","page");
-  await page.getByRole("button",{name:"Settings",exact:true}).click();
-  const settings=page.getByRole("region",{name:"Settings",exact:true});
+  await expect(page.getByRole("button",{name:"Settings",exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:"Player profile",exact:true}).click();
+  const firstDrawer=page.getByRole("dialog",{name:"Customize profile"});
+  await firstDrawer.getByText("Settings",{exact:true}).click();
+  const settings=firstDrawer.getByRole("region",{name:"Settings",exact:true});
   await expect(settings.getByRole("button",{name:/sign in|sign up|sign out/i})).toHaveCount(0);
   await settings.getByRole("button",{name:"Mint website accent"}).click();
   await expect(page.locator("html")).toHaveAttribute("data-accent","mint");
@@ -1268,7 +1271,7 @@ test("shared navigation and site accents remain consistent across pages", async 
   await nav.getByRole("link",{name:"Leaderboard",exact:true}).click();
   await expect(page).toHaveURL(/\/leaderboard$/);
   await openPrimaryMenu(page);
-  await expect(nav.getByRole("link")).toHaveText(["Friends","History","Leaderboard","Profile"]);
+  await expect(nav.getByRole("link")).toHaveText(["Friends","History","Leaderboard"]);
   await expect(nav.getByRole("link",{name:"Leaderboard",exact:true})).toHaveAttribute("aria-current","page");
   await expect(page.locator("html")).toHaveAttribute("data-accent","mint");
   await page.getByRole("link",{name:"QuickDuel home",exact:true}).click();
@@ -1287,8 +1290,8 @@ test("mobile viewport uses a single menu for navigation and notifications", asyn
   await expect(page.getByRole("navigation",{name:"Primary"})).toBeHidden();
   await trigger.click();
   const nav=page.getByRole("navigation",{name:"Primary"});
-  await expect(nav.getByRole("link")).toHaveText(["Friends","History","Leaderboard","Profile"]);
-  await expect(page.getByRole("button",{name:"Settings",exact:true})).toBeVisible();
+  await expect(nav.getByRole("link")).toHaveText(["Friends","History","Leaderboard"]);
+  await expect(page.getByRole("button",{name:"Settings",exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Player profile",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Notifications",exact:true}).click();
   await expect(page.getByText("No pending requests.")).toBeVisible();
@@ -1368,4 +1371,86 @@ test("ranked countdown shows 3, 2 and 1 before an authoritative reveal", async (
   await expect(digit).toHaveText("2");
   await expect(digit).toHaveText("1");
   await expect(page.locator(".memory-board button.is-active")).toHaveCount(6);
+});
+
+
+test("desktop header keeps identical control and navigation geometry on every primary page", async ({page}) => {
+  await page.setViewportSize({width:1251,height:800});
+  await mockAuthenticatedProfile(page);
+  await page.route("**/api/notifications",route=>route.fulfill({json:{ok:true,data:{userId:profile.id,requests:[]}}}));
+  await page.goto("/");
+  const header=page.locator(".product-header");
+  const primary=header.getByRole("navigation",{name:"Primary"});
+  const elements=[...["Friends","History","Leaderboard"].map(name=>primary.getByRole("link",{name,exact:true})),header.getByRole("button",{name:"Player profile",exact:true}),header.getByRole("button",{name:"Notifications",exact:true})];
+  async function geometry() {
+    await expect(header).toBeVisible();
+    // Wait for the non-game page entrance transform to finish before measuring.
+    await header.evaluate(async element=>{await Promise.all(element.getAnimations({subtree:true}).filter(animation=>animation.effect?.getTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{})));});
+    const boxes=await Promise.all(elements.map(async element=>{await expect(element).toBeVisible();return element.boundingBox();}));
+    return boxes.map(box=>{if(!box)throw new Error("Header control is absent");return [box.x,box.width];});
+  }
+  const baseline=await geometry();
+  await header.evaluate(element=>element.setAttribute("data-qd-persistence-test","mounted"));
+  for(const [name,path] of [["Friends","/friends"],["History","/history"],["Leaderboard","/leaderboard"]]){
+    await primary.getByRole("link",{name,exact:true}).click();
+    await expect(page).toHaveURL(new RegExp(path+"$"));
+    await expect(primary.getByRole("link",{name,exact:true})).toHaveAttribute("aria-current","page");
+    await expect(header).toHaveAttribute("data-qd-persistence-test","mounted");
+    const next=await geometry();
+    for(let i=0;i<next.length;i++){
+      expect(Math.abs(next[i][0]-baseline[i][0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(next[i][1]-baseline[i][1])).toBeLessThanOrEqual(1);
+    }
+  }
+  await expect(header.getByRole("button",{name:"Settings",exact:true})).toHaveCount(0);
+  await header.getByRole("button",{name:"Player profile",exact:true}).click();
+  const drawer=page.getByRole("dialog",{name:"Customize profile"});
+  await expect(drawer.getByRole("region",{name:"Settings",exact:true})).toBeHidden();
+  await drawer.getByText("Settings",{exact:true}).click();
+  await expect(drawer.getByRole("region",{name:"Settings",exact:true})).toBeVisible();
+  await drawer.getByRole("link",{name:"Personal statistics"}).click();
+  await expect(page).toHaveURL(/\/profile\/stats$/);
+  const profileGeometry=await geometry();
+  for(let i=0;i<profileGeometry.length;i++) {
+    expect(Math.abs(profileGeometry[i][0]-baseline[i][0])).toBeLessThanOrEqual(1);
+    expect(Math.abs(profileGeometry[i][1]-baseline[i][1])).toBeLessThanOrEqual(1);
+  }
+  await header.getByRole("link",{name:"QuickDuel home",exact:true}).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+
+test("compact cosmetic groups do not stretch single-item cards", async ({page})=>{
+  await page.setViewportSize({width:1251,height:800});
+  await page.route("**/api/cosmetics",route=>route.fulfill({json:{ok:true,data:[
+    {id:"division-classic",type:"division_badge_style",name:"Classic divisions",configuration:{},owned:true,equipped:true},
+    ...["volt","cyan","coral"].map(name=>({id:"accent-"+name,type:"profile_accent",name,configuration:{},owned:true,equipped:false}))
+  ]}}));
+  await page.goto("/profile/settings");
+  const classic=page.getByRole("button",{name:/Classic divisions/});
+  await expect(classic).toBeVisible();
+  expect((await classic.boundingBox())!.height).toBeLessThanOrEqual(75);
+  const groups=page.locator(".cosmetic-groups fieldset");
+  expect((await groups.nth(0).boundingBox())!.height).toBeLessThan((await groups.nth(1).boundingBox())!.height);
+});
+
+test("quick actions keyboard navigation and opt-in interaction feedback",async({page})=>{
+  await page.goto("/");
+  await page.keyboard.press("Control+k");
+  const dialog=page.getByRole("dialog",{name:"Quick actions"});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox",{name:"Search actions"}).fill("history");
+  await expect(dialog.getByRole("button",{name:"Match history"})).toBeVisible();
+  await dialog.getByRole("textbox",{name:"Search actions"}).press("Enter");
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(dialog).toBeHidden();
+  await openPrimaryMenu(page);
+  await page.getByRole("button",{name:"Player profile",exact:true}).click();
+  const drawer=page.getByRole("dialog",{name:"Customize profile"});
+  await drawer.getByText("Settings",{exact:true}).click();
+  const feedback=drawer.getByRole("button",{name:/Interaction feedback/});
+  await expect(feedback).toHaveAttribute("aria-pressed","false");
+  await feedback.click();
+  await expect(feedback).toHaveAttribute("aria-pressed","true");
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem("quickduel:interaction-feedback"))).toBe("true");
 });

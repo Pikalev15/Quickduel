@@ -8,6 +8,7 @@ import { getDivision } from "@/lib/divisions";
 import { getPlacement } from "@/lib/placements";
 import { formatAverageResult, GAME_STAT_LABELS } from "@/lib/game-statistics";
 import type { PublicProfile } from "@/types/database";
+import { ContentSkeleton } from "@/components/ui/content-skeleton";
 import { ProductHeader } from "@/components/ui/product-header";
 import {SkillProgress} from "./skill-progress";
 
@@ -48,7 +49,7 @@ export function StatsScreen() {
   );
 
   if (!stats) {
-    return <main className="min-h-screen"><ProductHeader current="profile" /><section className="page-shell feature-shell"><div className="empty-state"><h1>{error ? "Statistics unavailable" : "Loading statistics…"}</h1>{error && <p className="inline-error">{error}</p>}</div></section></main>;
+    return <main className="min-h-screen"><ProductHeader current="profile" /><section className="page-shell feature-shell"><div className="feature-heading"><h1>Your statistics</h1></div>{error ? <div className="empty-state"><h2>Statistics unavailable</h2><p className="inline-error">{error}</p></div> : <ContentSkeleton label="Loading statistics" rows={4} />}</section></main>;
   }
 
   const placement = getPlacement(stats.matches_played);

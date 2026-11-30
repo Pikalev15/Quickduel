@@ -1,10 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { track } from "@/lib/analytics";
 import type { PublicProfile } from "@/types/database";
 import { PlayerAvatar } from "@/components/ui/player-avatar";
+import { ContentSkeleton } from "@/components/ui/content-skeleton";
+import { interactionFeedback } from "@/lib/interaction-feedback";
 import { ProductHeader } from "@/components/ui/product-header";
 import {getGameDisplay} from "@/games/display";
 import type {GameId} from "@/games/types";
@@ -68,18 +70,25 @@ export function FriendsScreen() {
   const [results, setResults] = useState<Player[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string|null>(null);
+  const [notice, setNotice] = useState("");
+  const actionInFlight = useRef(false);
+  const revision = useRef(0);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (force = false) => {
+    if(actionInFlight.current && !force) return;
+    const current=++revision.current;
     try {
       const [friends, me] = await Promise.all([
         api<FriendsState>("/api/friends"),
         api<PublicProfile>("/api/profile"),
       ]);
+      if(current!==revision.current) return;
       setState(friends);
       setProfile(me);
       setError(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not load friends.");
+      if(current===revision.current) setError(caught instanceof Error ? caught.message : "Could not load friends.");
     }
   }, []);
 
@@ -109,48 +118,66 @@ export function FriendsScreen() {
   }
 
   async function request(publicCode: string) {
+    if(actionInFlight.current) return;
+    actionInFlight.current=true; ++revision.current;
+    setPending(publicCode); setNotice("Sending friend request…"); setError(null);
     try {
       await api("/api/friends", {
         method: "POST",
         body: JSON.stringify({ publicCode }),
       });
       track("friend_request_sent");
-      setResults([]);
-      await reload();
+      setResults(previous=>previous.filter(player=>player.public_code!==publicCode));
+      setNotice("Friend request sent."); interactionFeedback();
+      await reload(true);
       window.dispatchEvent(new Event("quickduel:requests-updated"));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Request failed.");
-    }
+      setNotice(""); setError(caught instanceof Error ? caught.message : "Request failed.");
+    } finally { actionInFlight.current=false; setPending(null); }
   }
 
   async function respond(requestId: string, accept: boolean) {
+    if(actionInFlight.current) return;
+    actionInFlight.current=true; ++revision.current;
+    setPending(requestId); setNotice(accept?"Accepting friend request…":"Declining friend request…"); setError(null);
+    const original = state?.requests.find(item=>item.id===requestId);
+    setState(previous=>previous ? {...previous,requests:previous.requests.filter(item=>item.id!==requestId)} : previous);
     try {
       await api("/api/friends", {
         method: "PATCH",
         body: JSON.stringify({ requestId, accept }),
       });
-      await reload();
+      setState(previous=>previous ? {...previous,requests:previous.requests.filter(item=>item.id!==requestId)} : previous);
+      setNotice(accept?"Friend request accepted.":"Friend request declined."); interactionFeedback();
+      await reload(true);
       window.dispatchEvent(new Event("quickduel:requests-updated"));
     } catch (caught) {
+      if(original) setState(previous=>previous && !previous.requests.some(item=>item.id===requestId) ? {...previous,requests:[...previous.requests,original]} : previous);
+      setNotice("");
       setError(caught instanceof Error ? caught.message : "Response failed.");
-    }
+    } finally { actionInFlight.current=false; setPending(null); }
   }
 
   async function friendAction(action: "remove" | "block", publicCode: string) {
+    if (actionInFlight.current) return;
     if (action === "block" && !window.confirm("Block this player? They will not be able to send requests or duel invitations.")) return;
+    actionInFlight.current=true; ++revision.current; setPending(publicCode); setNotice("");
     try {
       await api("/api/friends", {
         method: "DELETE",
         body: JSON.stringify({ action, publicCode }),
       });
-      await reload();
+      interactionFeedback(); await reload(true);
       window.dispatchEvent(new Event("quickduel:requests-updated"));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Action failed.");
-    }
+    } finally { actionInFlight.current=false;setPending(null); }
   }
 
   async function invite(publicCode: string) {
+    if(actionInFlight.current) return;
+    actionInFlight.current=true; ++revision.current;
+    setPending(publicCode); setNotice(""); setError(null);
     try {
       const result = await api<{ duel_code: string }>("/api/invitations", {
         method: "POST",
@@ -164,23 +191,26 @@ export function FriendsScreen() {
         }),
       });
       track("duel_invitation_sent", { playlist: "quick", properties: { bestOf: 3 } });
+      interactionFeedback();
       router.push(`/duel/${result.duel_code}`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Invitation failed.");
-    }
+    } finally { actionInFlight.current=false; setPending(null); }
   }
 
   async function respondInvite(invitationId: string, accept: boolean) {
+    if(actionInFlight.current)return;
+    actionInFlight.current=true; ++revision.current; setPending(invitationId); setNotice("");
     try {
       const result = await api<{ duel_code?: string; match_id?: string }>("/api/invitations", {
         method: "PATCH",
         body: JSON.stringify({ invitationId, accept }),
       });
       if (accept && result.match_id) router.push(`/match/${result.match_id}`);
-      else await reload();
+      else {interactionFeedback();await reload(true);}
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Invitation response failed.");
-    }
+    } finally { actionInFlight.current=false;setPending(null); }
   }
 
   return (
@@ -203,16 +233,17 @@ export function FriendsScreen() {
           <div><input id="player-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Levi#7A2F1C or Levi" minLength={3} maxLength={32} /><button className="calm-primary" disabled={searching} type="submit">{searching ? "Searching…" : "Find player"}</button></div>
         </form>
         {error && <p className="inline-error" role="alert">{error}</p>}
+        {notice && <p className="profile-message" role="status">{notice}</p>}
         {results.length > 0 && (
           <div className="search-results">
             {results.map((player) => (
-              <article key={player.public_code}><div><b className="qd-player-name"><PlayerAvatar name={player.display_name} code={player.public_code} />{player.display_name}#{player.public_code}</b><span>{player.rating} Elo · {player.status === "recent" ? "Recently active" : player.status}</span></div><button type="button" onClick={() => void request(player.public_code)}>Send request</button></article>
+              <article key={player.public_code}><div><b className="qd-player-name"><PlayerAvatar name={player.display_name} code={player.public_code} />{player.display_name}#{player.public_code}</b><span>{player.rating} Elo · {player.status === "recent" ? "Recently active" : player.status}</span></div><button type="button" disabled={pending!==null} onClick={() => void request(player.public_code)}>{pending===player.public_code?"Sending…":"Send request"}</button></article>
             ))}
           </div>
         )}
 
         {!state ? (
-          !error && <p className="empty-state">Loading your connections…</p>
+          !error && <ContentSkeleton label="Loading your connections" rows={3} />
         ) : (
           <div className="friends-layout">
             <section>
@@ -225,7 +256,7 @@ export function FriendsScreen() {
                     <article key={friend.public_code}>
                       <div className="qd-friend-avatar"><PlayerAvatar name={friend.display_name} code={friend.public_code} /><span className={`presence presence-${friend.status}`} aria-label={friend.status} /></div>
                       <div><h3>{friend.display_name}#{friend.public_code}</h3><p>{friend.status === "recent" ? "Recently active" : friend.status} · {friend.rating} Elo</p><small>Head to head: {friend.head_to_head.wins}W · {friend.head_to_head.losses}L · {friend.head_to_head.draws}D</small>{Boolean(friend.per_game?.length)&&<details className="qd-rivalry"><summary>Rivalry by game</summary>{friend.per_game?.map(row=><p key={row.game}>{getGameDisplay(row.game).name}: {row.wins}W · {row.losses}L · {row.draws}D</p>)}</details>}</div>
-                      <div><button type="button" onClick={() => void invite(friend.public_code)}>Invite</button><button type="button" onClick={() => void friendAction("remove", friend.public_code)}>Remove</button><button className="danger-link" type="button" onClick={() => void friendAction("block", friend.public_code)}>Block</button></div>
+                      <div><button type="button" disabled={pending!==null} onClick={() => void invite(friend.public_code)}>{pending===friend.public_code?"Inviting…":"Invite"}</button><button type="button" disabled={pending!==null} onClick={() => void friendAction("remove", friend.public_code)}>Remove</button><button className="danger-link" type="button" onClick={() => void friendAction("block", friend.public_code)}>Block</button></div>
                     </article>
                   ))}
                 </div>
@@ -236,13 +267,13 @@ export function FriendsScreen() {
               <section>
                 <h2>Friend requests</h2>
                 {state.requests.length === 0 ? <p>No pending requests.</p> : state.requests.map((request) => (
-                  <article key={request.id}><div><b>{request.display_name}#{request.public_code}</b><small>{request.direction}</small></div>{request.direction === "incoming" && <div><button type="button" onClick={() => void respond(request.id, true)}>Accept</button><button type="button" onClick={() => void respond(request.id, false)}>Decline</button></div>}</article>
+                  <article key={request.id}><div><b>{request.display_name}#{request.public_code}</b><small>{request.direction}</small></div>{request.direction === "incoming" && <div><button type="button" disabled={pending!==null} onClick={() => void respond(request.id, true)}>{pending===request.id?"Working…":"Accept"}</button><button type="button" disabled={pending!==null} onClick={() => void respond(request.id, false)}>Decline</button></div>}</article>
                 ))}
               </section>
               <section>
                 <h2>Duel invitations</h2>
                 {state.invitations.length === 0 ? <p>No pending invitations.</p> : state.invitations.map((invitation) => (
-                  <article key={invitation.id}><div><b>{invitation.display_name}</b><small>{invitation.best_of === 1 ? "Single game" : `Best of ${invitation.best_of}`} · {invitation.ranked ? "Ranked" : "Unranked"}</small></div>{invitation.direction === "incoming" && <div><button type="button" onClick={() => void respondInvite(invitation.id, true)}>Accept</button><button type="button" onClick={() => void respondInvite(invitation.id, false)}>Decline</button></div>}</article>
+                  <article key={invitation.id}><div><b>{invitation.display_name}</b><small>{invitation.best_of === 1 ? "Single game" : `Best of ${invitation.best_of}`} · {invitation.ranked ? "Ranked" : "Unranked"}</small></div>{invitation.direction === "incoming" && <div><button type="button" disabled={pending!==null} onClick={() => void respondInvite(invitation.id, true)}>Accept</button><button type="button" onClick={() => void respondInvite(invitation.id, false)}>Decline</button></div>}</article>
                 ))}
               </section>
               {state.blocked.length > 0 && <details><summary>Blocked players ({state.blocked.length})</summary><ul>{state.blocked.map((player) => <li key={player.public_code}>{player.display_name}#{player.public_code}</li>)}</ul></details>}

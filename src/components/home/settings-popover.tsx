@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { SettingsIcon } from "@/components/ui/icons";
+import { useState, useSyncExternalStore } from "react";
 import { AccentPicker } from "@/components/theme/accent-picker";
-import {
-  useTheme,
-  type ThemePreference,
-} from "@/components/theme/theme-provider";
+import { useTheme, type ThemePreference } from "@/components/theme/theme-provider";
+import { feedbackEnabled, setFeedbackEnabled, subscribeFeedback } from "@/lib/interaction-feedback";
+import { useHomePreferences, DEFAULT_HOME_PREFERENCES } from "./use-home-preferences";
 
 export type HomePreferences = {
   showGameLibrary: boolean;
@@ -14,68 +12,25 @@ export type HomePreferences = {
   showHowItWorks: boolean;
 };
 
-export function SettingsPopover({
-  open,
-  preferences,
-  onOpenChange,
-  onChange,
-  onReset,
-}: {
-  open: boolean;
-  preferences: HomePreferences;
-  onOpenChange: (open: boolean) => void;
-  onChange: (preferences: HomePreferences) => void;
-  onReset: () => void;
-}) {
-  const wrapper = useRef<HTMLDivElement>(null);
+export function ProfilePreferences() {
+  const [preferences, onChange] = useHomePreferences();
   const { preference, resolvedTheme, setPreference, setAccent } = useTheme();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const enabled = useSyncExternalStore(subscribeFeedback, feedbackEnabled, () => false);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!wrapper.current?.contains(event.target as Node)) {
-        setFeedback(null);
-        onOpenChange(false);
-      }
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [onOpenChange, open]);
-
-  function togglePopover() {
-    if (open) {
-      setFeedback(null);
-    }
-    onOpenChange(!open);
-  }
-
-  const toggle = (key: keyof HomePreferences) =>
-    onChange({ ...preferences, [key]: !preferences[key] });
-
+  const toggle = (key: keyof HomePreferences) => onChange({ ...preferences, [key]: !preferences[key] });
   function resetInterface() {
-    onReset();
+    onChange(DEFAULT_HOME_PREFERENCES);
     setPreference("light");
     setAccent("blue");
+    setFeedbackEnabled(false);
     setFeedback("Interface settings reset.");
   }
 
   return (
-    <div className="settings-anchor" ref={wrapper}>
-      <button
-        type="button"
-        className="icon-button settings-trigger"
-        aria-label="Settings"
-        aria-expanded={open}
-        onClick={togglePopover}
-      >
-        <SettingsIcon className="h-5 w-5" />
-        <span>Settings</span>
-      </button>
-      {open && (
-        <section className="settings-popover" aria-label="Settings">
+    <section className="qd-profile-preferences" aria-label="Settings">
           <div className="settings-popover-head">
-            <strong>Settings</strong>
+            <strong>Appearance and preferences</strong>
             <span>Appearance and home screen.</span>
           </div>
           {feedback && <p className="settings-feedback" role="status">{feedback}</p>}
@@ -121,12 +76,11 @@ export function SettingsPopover({
             </div>
           </div>
           <AccentPicker />
+          <PreferenceToggle label="Interaction feedback" help="Optional soft sound and vibration for successful social actions. Never during games." checked={enabled} onChange={()=>setFeedbackEnabled(!enabled)} />
           <button type="button" className="settings-reset" onClick={resetInterface}>
             Reset interface
           </button>
         </section>
-      )}
-    </div>
   );
 }
 

@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { PlayerAvatar } from "@/components/ui/player-avatar";
 import { AvatarEditor } from "./avatar-editor";
-import { AccentPicker } from "@/components/theme/accent-picker";
+import { ProfilePreferences } from "@/components/home/settings-popover";
 import type { User } from "@supabase/supabase-js";
 import type { PublicProfile } from "@/types/database";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export function ProfileDrawer({
   onSignedOut: () => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const drawer = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -75,8 +76,8 @@ export function ProfileDrawer({
     const trapFocus = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !drawer.current) return;
       const focusable = Array.from(drawer.current.querySelectorAll<HTMLElement>(
-        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
-      ));
+        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])',
+      )).filter(element => element.getClientRects().length > 0);
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (!first || !last) return;
@@ -213,6 +214,10 @@ export function ProfileDrawer({
         </div>
 
         <PlayerAvatar name={name || "QD"} code={profile?.public_code} accent={accent} frame={profile?.equipped_cosmetics?.profile_frame} large />
+        <div className="qd-profile-identity"><strong>{profile?.display_name ?? "Your player profile"}</strong><small>{profile?.public_code ? `#${profile.public_code}` : "Customize your identity"}</small></div>
+        <details className="qd-profile-disclosure" open={!profile || undefined}>
+          <summary>Edit profile</summary>
+          <div className="qd-profile-disclosure-body">
         {profile?.public_code && <AvatarEditor />}
 
         <label className="profile-field">
@@ -243,6 +248,12 @@ export function ProfileDrawer({
           </div>
         </fieldset>
 
+        <Button onClick={() => void save()} disabled={saving || name.trim().length < 3}>
+          {saving ? "Saving…" : profile ? "Save profile" : "Create profile"}
+        </Button>
+          </div>
+        </details>
+
         {profile && (
           <>
           <div className="profile-public-code">
@@ -255,23 +266,23 @@ export function ProfileDrawer({
             <div><dt>Wins</dt><dd>{profile.wins}</dd></div>
             <div><dt>Matches</dt><dd>{profile.matches_played}</dd></div>
           </dl>
-          <nav className="profile-links">
-            <Link href="/profile/stats">Personal statistics</Link>
-            <Link href="/history">Match history</Link>
-            <Link href="/profile/settings">Account and cosmetics</Link>
-          </nav>
+
           </>
         )}
 
-        <Button
-          onClick={() => void save()}
-          disabled={saving || name.trim().length < 3}
-        >
-          {saving ? "Saving…" : profile ? "Save profile" : "Create profile"}
-        </Button>
-        <AccentPicker />
-        <section className="qd-profile-account">
-          <h3>Account</h3>
+        <nav className="profile-links qd-profile-shortcuts" aria-label="Profile shortcuts">
+          <Link href="/profile/stats" onClick={onClose}>Personal statistics</Link>
+          <Link href="/history" onClick={onClose}>Match history</Link>
+          {!/^\/(play|daily|duel|onboarding|match)(\/|$)/.test(pathname) && <button type="button" onClick={()=>{onClose();window.dispatchEvent(new Event("quickduel:open-command"));}}>Quick actions <kbd>Ctrl/⌘ K</kbd></button>}
+          <Link href="/profile/settings" onClick={onClose}>Account and cosmetics</Link>
+        </nav>
+        <details className="qd-profile-disclosure">
+          <summary>Settings</summary>
+          <div className="qd-profile-disclosure-body"><ProfilePreferences /></div>
+        </details>
+        <details className="qd-profile-disclosure qd-profile-account">
+          <summary><h3>Account</h3></summary>
+          <div className="qd-profile-disclosure-body">
           <p>{user?.email ?? (user?.is_anonymous ? "Guest account" : "Not signed in")}</p>
           {!googleConnected && <>
             <Button variant="secondary" disabled={authBusy || googleAvailable !== true} onClick={() => void authenticate("signin")}>{confirm === "signin" ? "Confirm sign in" : "Sign in with Google"}</Button>
@@ -279,7 +290,8 @@ export function ProfileDrawer({
             {googleAvailable === false && <p>Google sign-in is unavailable.</p>}
           </>}
           {user && <Button variant="secondary" disabled={authBusy} onClick={() => void signOut()}>{user.is_anonymous ? confirm === "signout" ? "Confirm end session" : "End guest session" : "Sign out"}</Button>}
-        </section>
+          </div>
+        </details>
         {message && <p className="profile-message" role="status">{message}</p>}
       </aside>
     </div>, document.body
