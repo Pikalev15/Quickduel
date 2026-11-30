@@ -6,7 +6,7 @@ import { loadSupabaseBrowserClient } from "@/lib/supabase/lazy-client";
 import { PlayerAvatar } from "@/components/ui/player-avatar";
 import { ProfileDrawer } from "./profile-drawer";
 
-export function ProfileControl({ onOpen }: { onOpen?: () => void } = {}) {
+export function ProfileControl() {
   const [open,setOpen]=useState(false);
   const [user,setUser]=useState<User|null>(null);
   const [profile,setProfile]=useState<PublicProfile|null>(null);
@@ -39,7 +39,7 @@ export function ProfileControl({ onOpen }: { onOpen?: () => void } = {}) {
     return()=>{active=false;unsubscribe?.();};
   },[]);
   return <>
-    <button type="button" className="profile-chip qd-profile-control" aria-label="Player profile" onClick={()=>{onOpen?.();setOpen(true);}}><PlayerAvatar name={profile?.display_name ?? "QD"} code={profile?.public_code} accent={profile?.accent_colour} frame={profile?.equipped_cosmetics?.profile_frame} /><b title={profile?.display_name}>{profile?.display_name ?? "Profile"}</b></button>
+    <button type="button" className="profile-chip qd-profile-control" aria-label="Player profile" aria-haspopup="dialog" aria-expanded={open} title={profile?.display_name ?? "Player profile"} onClick={()=>setOpen(true)}><PlayerAvatar name={profile?.display_name ?? "QD"} code={profile?.public_code} accent={profile?.accent_colour} frame={profile?.equipped_cosmetics?.profile_frame} /><b>{profile?.display_name ?? "Profile"}</b></button>
     {open&&<ProfileDrawer key={`${profile?.id??user?.id??"guest"}:${profile?"profile":"initial"}`} open profile={profile} user={user} onClose={()=>setOpen(false)} onUpdated={next=>{setProfile(next);window.dispatchEvent(new CustomEvent("quickduel:profile-updated",{detail:next}));}} onSignedOut={()=>{setUser(null);setProfile(null);setOpen(false);}}/>}
   </>;
 }

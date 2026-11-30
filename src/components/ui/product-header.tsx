@@ -6,14 +6,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Wordmark } from "./wordmark";
 import { RequestBell } from "@/components/notifications/request-bell";
 import { ProfileControl } from "@/components/profile/profile-control";
-import { SettingsPopover } from "@/components/home/settings-popover";
-import { useHomePreferences, DEFAULT_HOME_PREFERENCES } from "@/components/home/use-home-preferences";
 
 const links = [
   ["friends", "/friends", "Friends"],
   ["history", "/history", "History"],
   ["leaderboard", "/leaderboard", "Leaderboard"],
-  ["profile", "/profile/stats", "Profile"],
 ] as const;
 
 export function ProductHeader({ current, trailing }: {
@@ -23,8 +20,6 @@ export function ProductHeader({ current, trailing }: {
   const pathname = usePathname();
   const panelId = useId();
   const [openPath, setOpenPath] = useState<string | null>(null);
-  const [settingsPath, setSettingsPath] = useState<string | null>(null);
-  const [preferences, setPreferences] = useHomePreferences();
   const open = openPath === pathname;
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -75,10 +70,7 @@ export function ProductHeader({ current, trailing }: {
           </nav>
           <div className="product-header-trailing qd-header-requests">
             {trailing}
-            <SettingsPopover open={settingsPath === pathname} preferences={preferences}
-              onOpenChange={value => setSettingsPath(value ? pathname : null)}
-              onChange={setPreferences} onReset={() => setPreferences(DEFAULT_HOME_PREFERENCES)} />
-            <ProfileControl onOpen={() => setSettingsPath(null)} />
+            <ProfileControl />
             <RequestBell onViewNotification={() => setOpenPath(pathname)} />
           </div>
         </div>
