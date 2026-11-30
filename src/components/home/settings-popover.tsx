@@ -27,7 +27,7 @@ export function ProfilePreferences() {
   return (
     <section className="qd-profile-preferences" aria-label="Settings">
           <div className="settings-popover-head">
-            <strong>Settings</strong>
+            <strong>Appearance and preferences</strong>
             <span>Appearance and home screen.</span>
           </div>
           {feedback && <p className="settings-feedback" role="status">{feedback}</p>}
