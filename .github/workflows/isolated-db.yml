@@ -12,6 +12,10 @@ on:
       - 'package-lock.json'
       - '.github/workflows/isolated-db.yml'
 
+concurrency:
+  group: isolated-db-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
